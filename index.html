@@ -229,6 +229,7 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     <p class="hello" id="hello">Olá, Maria Clara</p>
     <p class="sub" id="hoje" style="text-transform:none"></p>
     <div class="status" id="status">Conectando…</div>
+    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 30/11 (2) · entregas corrigidas</div>
     <div id="jorBox"></div>
     <button class="btn big block" id="btnReg" style="margin-top:12px">🎙️ Registrar</button>
     <div class="tiny muted" style="text-align:center;margin-top:6px">Fale o que fez: “Dinho, levei peça pro Anderson” · “Augusto, 2 galões de Barrier”</div>
@@ -948,11 +949,14 @@ function achaLocais(t){
     const nomes=[norm(l.nome).replace(/^(fazenda|faz\.?|sitio|escritorio)\s+(d[aoe]s?\s+)?/,"").replace(/\(.*?\)/g,"").trim()];
     const pm=String(l.nome).match(/\(([^)]+)\)/); if(pm) nomes.push(norm(pm[1]).trim());
     const dn=norm(dono(l)).split(" ")[0]; if(dn && dn.length>2) nomes.push(dn);
-    const p1=nomes[0].split(/[\s\/]+/)[0]; if(p1 && p1.length>=4 && !GENERICOS.includes(p1)) nomes.push(p1);
-    let pos=-1; nomes.forEach(n=>{ if(!n||n.length<3) return; const m=s.search(new RegExp("\\b"+reEsc(n)+"\\b")); if(m>=0 && (pos<0||m<pos)) pos=m; });
-    if(pos>=0) achados.push({id:l.id,pos});
+    const pal=nomes[0].split(/[\s\/]+/).filter(Boolean);
+    const p1=pal[0]; if(p1 && p1.length>=4 && !GENERICOS.includes(p1)) nomes.push(p1);
+    const pu=pal[pal.length-1]; if(pal.length>1 && pu && pu.length>=4 && !GENERICOS.includes(pu)) nomes.push(pu);
+    let pos=-1, len=0; nomes.forEach(n=>{ if(!n||n.length<3) return; const m=s.search(new RegExp("\\b"+reEsc(n)+"\\b")); if(m>=0 && (pos<0||m<pos||(m===pos&&n.length>len))){ pos=m; len=n.length; } });
+    if(pos>=0) achados.push({id:l.id,pos,len});
   });
-  achados.sort((a,b)=>a.pos-b.pos);
+  // quem bate com o nome mais completo ganha (ex.: "Geraldo Elísio" não vira "Geraldo Augusto")
+  achados.sort((a,b)=>(b.len-a.len)||(a.pos-b.pos));
   return [...new Set(achados.map(a=>a.id))];
 }
 const QTD_RE="(\\d+(?:[.,]\\d+)?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze|quinze|vinte)";
@@ -1074,7 +1078,7 @@ async function registrarLivre(t){
     msgs.push("📖 No diário"+(l? " · "+l.nome:""));
     if(ehEnt) msgs.push("sem cliente escolhido — abra no Diário e toque em “Isto foi uma entrega”");
   }
-  if(l && ehFazenda(l)){ const z=organizarLocal(t); const mL=[];
+  if(l && ehFazenda(l) && !ehEnt){ const z=organizarLocal(t); const mL=[];
     if(z.litros!=null && z.litros>=50){ await salvar("producao", l.id+"_"+data, {localId:l.id, data, litros:z.litros, atualizadoEm:nowISO()}); mL.push("🐄 "+fmtL(z.litros)); }
     if(z.ccs!=null||z.cpp!=null){ const mm=mesAnterior(); const old=D.qualidade.find(q=>q.localId===l.id&&q.mes===mm);
       await salvar("qualidade", l.id+"_"+mm, {localId:l.id, mes:mm, ccs: z.ccs!=null? z.ccs : (old?old.ccs:null), cbt: z.cpp!=null? z.cpp : (old?old.cbt:null), obs: old?(old.obs||""):"", atualizadoEm:nowISO()}); mL.push("🥛 CCS/CPP"); }
@@ -1092,7 +1096,8 @@ $("regSalvar").onclick=async()=>{
 };
 
 /* ================= ENTREGAS ================= */
-const entregaDias = id => [...new Set(D.registros.filter(r=>r.localId===id && r.tipo==="entrega").map(r=>r.data))].sort();
+const ehRegEnt = r => r.tipo==="entrega" || (Array.isArray(r.feitos) && r.feitos.includes("Entrega de produtos") && r.localId!=="nutribom");
+const entregaDias = id => [...new Set(D.registros.filter(r=>r.localId===id && ehRegEnt(r)).map(r=>r.data))].sort();
 function previsao(l){
   const ds=entregaDias(l.id); const ult=ds[ds.length-1]||null;
   if(l.semPrevisao===true || l.semPrevisao==="true") return {ult, prox:null, off:true, n:ds.length};
@@ -1129,7 +1134,7 @@ function textoRoteiro(){
 function renderEntregas(){
   const a=entregasSemana(0), b=entregasSemana(1);
   const clientes=D.locais.filter(l=>entregaDias(l.id).length).map(l=>({l,p:previsao(l)})).sort((x,y)=>(y.p.ult||"").localeCompare(x.p.ult||""));
-  const ult=ordenar(D.registros.filter(r=>r.tipo==="entrega")).reverse().slice(0,30);
+  const ult=ordenar(D.registros.filter(r=>r.tipo==="entrega" || (ehRegEnt(r) && !D.registros.some(o=>o.tipo==="entrega" && o.localId===r.localId && o.data===r.data)))).reverse().slice(0,30);
   let h=blocoSemana("Esta semana",a)+blocoSemana("Semana que vem",b);
   h+=`<button class="btn soft block" id="entCopiar" style="margin-top:12px">📋 Copiar roteiro das entregas</button>`;
   h+=`<h2>Clientes de entrega</h2><div class="card">`+(clientes.length? clientes.map(x=>`<div class="jorline"><span class="grow"><b>${esc(x.l.nome)}</b><br><span class="small muted">${x.p.n} entrega${x.p.n>1?"s":""} · última ${fmtData(x.p.ult)}${x.p.off? " · só registro" : x.p.prox? " · próxima "+fmtData(x.p.prox) : " · falta mais 1 entrega pra prever"}</span></span>
