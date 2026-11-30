@@ -532,12 +532,13 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     <button class="btn danger hidden" id="dDel">Excluir</button>
     <button class="btn block" id="dSalvar">Salvar</button>
   </div>
+  <button class="btn soft block hidden" id="dVirarEnt" style="margin-top:10px">🚚 Isto foi uma entrega — passar para Entregas</button>
 </div></div>
 
 <!-- Escolher fazenda (anotação → pendência) -->
 <div class="sheet" id="shPick"><div class="panel">
   <div class="grab"></div>
-  <div class="row between"><h3>Virar pendência de qual fazenda?</h3><button class="close" data-close>✕</button></div>
+  <div class="row between"><h3 id="pickTit">Virar pendência de qual fazenda?</h3><button class="close" data-close>✕</button></div>
   <div class="types" id="pickList" style="margin-top:16px;grid-template-columns:1fr"></div>
 </div></div>
 
@@ -988,6 +989,37 @@ function itensEntrega(t){
   });
   return out;
 }
+// produto antes da quantidade: "Barrier 2 galões", "Blue Star, um galão"
+function itensEntrega2(t){
+  const s=norm(t); const out=[];
+  const re=new RegExp("([a-z][a-z0-9 ]{1,40}?)\\s*[,:-]?\\s*"+QTD_RE+"\\s*"+UN_RE+"\\b","g");
+  let m; while((m=re.exec(s))){
+    let prod=m[1].replace(/^.*\b(?:e|de|com|levei|entreguei|deixei|foram|foi|no|na|nos|nas|pro|pra|para)\s+/,"").trim();
+    if(!prod || prod.length<3 || GENERICOS.includes(prod)) continue;
+    const q = NUMS[m[2]]!=null? NUMS[m[2]] : Number(m[2].replace(",","."));
+    let un=m[3]; if(/^gal|^gl/.test(un)) un= q===1?"galão":"galões"; else if(/^(l|lt|litro)/.test(un)) un="L";
+    out.push({qtd:q, un, tam:"", produto:prod.charAt(0).toUpperCase()+prod.slice(1)});
+  }
+  return out;
+}
+function lerItens(t0){
+  // tira o nome dos clientes da frase para não virar nome de produto
+  let t=t0; D.locais.forEach(l=>{ [String(l.nome||"").replace(/\(.*?\)/g,"").replace(/^(fazenda|faz\.?|s[ií]tio)\s+(d[aoe]s?\s+)?/i,"").trim(), (String(l.nome||"").match(/\(([^)]+)\)/)||[])[1], dono(l)].forEach(n=>{ if(n && n.length>=3) t=t.replace(new RegExp(reEsc(n),"ig"),","); }); });
+  const a=itensEntrega(t), b=itensEntrega2(t);
+  const ruim = a.some(i=>/^(e|com)\s/i.test(i.produto)) || /\d\s*(galoes|galao|gal|caixas?|bombonas?|sacos?|frascos?|baldes?)\s*\.?$/.test(norm(t).trim()) || /\b(um|uma|dois|duas|tres)\s*(galoes|galao|caixas?|bombonas?)\s*\.?$/.test(norm(t).trim());
+  return (b.length && (ruim || !a.length)) ? b : a;
+}
+let pickRes=null;
+function escolherLocal(titulo, sugerido){
+  return new Promise(res=>{
+    pickRes=res; $("pickTit").textContent=titulo;
+    const ls=locaisOrdenados(); if(sugerido){ const i=ls.findIndex(x=>x.id===sugerido); if(i>0) ls.unshift(ls.splice(i,1)[0]); }
+    $("pickList").innerHTML = ls.length? ls.map(l=>`<button class="type" data-id="${esc(l.id)}"><span class="pin" style="width:28px;height:28px;border-radius:9px;background:var(--soft);color:var(--brand);display:flex;align-items:center;justify-content:center">${PIN}</span><span>${esc(l.nome)}<br><span class="muted tiny">${esc(l.cidade||"")}</span></span></button>`).join("") : `<div class="empty">Cadastre uma fazenda primeiro.</div>`;
+    $("pickList").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{ const r=pickRes; pickRes=null; fechar("shPick"); r&&r(locById(b.dataset.id)); });
+    abrir("shPick");
+  });
+}
+document.querySelector("#shPick [data-close]").addEventListener("click",()=>{ const r=pickRes; pickRes=null; r&&r(null); });
 const txtItens = its => its.map(i=>`${fmtNum(i.qtd)} ${i.un? i.un+" ":""}${i.tam? "de "+i.tam+" ":""}${(i.un||i.tam)? "de ":""}${i.produto}`).join(", ");
 function achaPend(t){
   const out=[]; const re=/(?:fic(?:ou|aram|amos) de|preciso|precisa|precisamos|tenho que|temos que|esperando|aguardando|faltou|falta|pendente|na pr[oó]xima)\s+[^.;\n]+/gi;
@@ -1027,10 +1059,12 @@ async function registrarLivre(t){
   const ids=achaLocais(t); let l=ids.length? locById(ids[0]) : null;
   const g=await Promise.race([gpsP||Promise.resolve(null), new Promise(r=>setTimeout(()=>r(gpsUlt),1500))]);
   const perto=locPerto(g); if(!l && perto && data===hj) l=perto;
-  const its=itensEntrega(t); const msgs=[];
-  const ehEnt = its.length && (regModo==="entrega" || /entreg/.test(norm(t)) || its.some(i=>i.un));
+  const its=lerItens(t); const msgs=[];
+  // no botão "Registrar entrega" é SEMPRE entrega; no registro geral, quando fala de entrega ou cita galões/caixas etc.
+  const ehEnt = regModo==="entrega" || (its.length && (/entreg/.test(norm(t)) || its.some(i=>i.un)));
+  if(ehEnt && !l){ fechar("shLivre"); l=await escolherLocal("🚚 Entrega para qual cliente?"); }
   if(ehEnt && l){
-    await salvar("registros", uid(), {data, inicio:hora, fim:hora, localId:l.id, localNome:l.nome, localCidade:l.cidade||"", tipo:"entrega", feitos:["Entrega de produtos"], itens:its, descricao:txtItens(its), km:null, criadoEm:nowISO(), atualizadoEm:nowISO()});
+    await salvar("registros", uid(), {data, inicio:hora, fim:hora, localId:l.id, localNome:l.nome, localCidade:l.cidade||"", tipo:"entrega", feitos:["Entrega de produtos"], itens:its, descricao: its.length? txtItens(its) : t.trim(), km:null, criadoEm:nowISO(), atualizadoEm:nowISO()});
     msgs.push("🚚 Entrega em "+l.nome);
   } else {
     const o={data, texto:t.trim(), hora, criadoEm:nowISO(), atualizadoEm:nowISO()};
@@ -1038,7 +1072,7 @@ async function registrarLivre(t){
     if(g && data===hj){ o.lat=+g.lat.toFixed(5); o.lng=+g.lng.toFixed(5); }
     await salvar("diario", uid(), o);
     msgs.push("📖 No diário"+(l? " · "+l.nome:""));
-    if(ehEnt) msgs.push("não reconheci o cliente da entrega — cadastre ou fale o nome como está no app");
+    if(ehEnt) msgs.push("sem cliente escolhido — abra no Diário e toque em “Isto foi uma entrega”");
   }
   if(l && ehFazenda(l)){ const z=organizarLocal(t); const mL=[];
     if(z.litros!=null && z.litros>=50){ await salvar("producao", l.id+"_"+data, {localId:l.id, data, litros:z.litros, atualizadoEm:nowISO()}); mL.push("🐄 "+fmtL(z.litros)); }
@@ -1552,7 +1586,7 @@ function renderAnotar(){
   document.querySelectorAll("#v-anotar [data-jafiz]").forEach(b=>b.onclick=()=>{ const n=nota(b); abrirDia(null, {texto:n.texto, data:dataPassada(n.texto, n.criadoEm? new Date(n.criadoEm) : new Date()), notaId:n.id}); });
 }
 function abrirPick(n){
-  pickNota=n;
+  pickNota=n; $("pickTit").textContent="Virar pendência de qual fazenda?";
   $("pickList").innerHTML = D.locais.length? locaisOrdenados().map(l=>`<button class="type" data-id="${esc(l.id)}"><span class="pin" style="width:28px;height:28px;border-radius:9px;background:var(--soft);color:var(--brand);display:flex;align-items:center;justify-content:center">${PIN}</span><span>${esc(l.nome)}<br><span class="muted tiny">${esc(l.cidade||"")}</span></span></button>`).join("") : `<div class="empty">Cadastre uma fazenda primeiro.</div>`;
   $("pickList").querySelectorAll("[data-id]").forEach(b=>b.onclick=async()=>{
     const l=locById(b.dataset.id);
@@ -1797,6 +1831,7 @@ function abrirDia(x, pre){
   $("dData").value = x? x.data : (pre&&pre.data) || ymd(new Date());
   $("dTxt").value = x? x.texto : (pre&&pre.texto) || "";
   $("dDel").classList.toggle("hidden", !x); $("dDel").textContent="Excluir";
+  $("dVirarEnt").classList.toggle("hidden", !x);
   abrir("shDia");
 }
 $("dSalvar").onclick=async()=>{
@@ -1809,6 +1844,18 @@ $("dSalvar").onclick=async()=>{
     fechar("shDia");
   }
   $("dSalvar").disabled=false;
+};
+$("dVirarEnt").onclick=async()=>{
+  if(!editDia) return; const x=editDia; fechar("shDia");
+  const t=$("dTxt").value.trim()||x.texto||"";
+  let l = x.localId? locById(x.localId) : null;
+  if(!l){ const ids=achaLocais(t); if(ids.length) l=locById(ids[0]); }
+  l = await escolherLocal("🚚 Entrega para qual cliente?", l&&l.id); if(!l) return;
+  const its=lerItens(t);
+  const d=$("dData").value||x.data;
+  if(await salvar("registros", uid(), {data:d, inicio:x.hora||"", fim:x.hora||"", localId:l.id, localNome:l.nome, localCidade:l.cidade||"", tipo:"entrega", feitos:["Entrega de produtos"], itens:its, descricao: its.length? txtItens(its) : t, km:null, criadoEm:nowISO(), atualizadoEm:nowISO()}, "🚚 Agora é entrega em "+l.nome)){
+    await apagar("diario", x.id); editDia=null;
+  }
 };
 $("dDel").onclick=async()=>{
   if(!editDia) return;
