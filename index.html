@@ -231,7 +231,7 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     <p class="hello" id="hello">Olá, Maria Clara</p>
     <p class="sub" id="hoje" style="text-transform:none"></p>
     <div class="status" id="status">Conectando…</div>
-    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 01/12 · prospecção</div>
+    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 01/12 (2) · prospecção na visita</div>
     <div id="jorBox"></div>
     <button class="btn big block" id="btnReg" style="margin-top:12px">🎙️ Registrar</button>
     <div class="tiny muted" style="text-align:center;margin-top:6px">Fale o que fez: “Dinho, levei peça pro Anderson” · “Augusto, 2 galões de Barrier”</div>
@@ -641,7 +641,7 @@ const TIPOS = [
 const LIM = {ccs:500, cbt:300}; // IN 76 (mil/mL)
 const ITENS_ESC = ["Montar relatório","Montar ISAI","Lançar notas","Reunião com técnico","Reunião com gestores","Atualizando projetos com o Lucas"];
 const ITENS_PROSP = ["Apresentação Nutribom/DeLaval","Avaliação da ordenha","Levantamento de necessidades","Orçamento / proposta"];
-const ITENS = ["Rotina de ordenha","Treinamento da equipe","Entrega de produtos","Apresentação de relatório","Apresentação de ISAI","Acompanhar técnicos","Acompanhar vendedores","Realização de testes", ...ITENS_ESC, ...ITENS_PROSP];
+const ITENS = ["Rotina de ordenha","Treinamento da equipe","Entrega de produtos","Apresentação de relatório","Apresentação de ISAI","Acompanhar técnicos","Acompanhar vendedores","Realização de testes", "Prospecção", ...ITENS_ESC, ...ITENS_PROSP];
 const tipoInfo = k => TIPOS.find(t=>t.k===k) || TIPOS[TIPOS.length-1];
 const $ = id => document.getElementById(id);
 const esc_ = s => esc(s);
@@ -1376,7 +1376,7 @@ let saiOutros=false;
 function montarSaiItens(){
   const l=saiReg? locById(saiReg.localId):null; const pad=(l&&l.padrao||[]).filter(x=>ITENS.includes(x));
   const doTipo = ehProsp(l)? ITENS_PROSP : (l && !ehFazenda(l))? ITENS_ESC : ITENS.filter(i=>!ITENS_ESC.includes(i)&&!ITENS_PROSP.includes(i));
-  const base = pad.length? ITENS.filter(i=>pad.includes(i)||saiItens.has(i)) : ITENS.filter(i=>doTipo.includes(i)||saiItens.has(i));
+  const base = pad.length? ITENS.filter(i=>pad.includes(i)||saiItens.has(i)||(i==="Prospecção"&&ehFazenda(l))) : ITENS.filter(i=>doTipo.includes(i)||saiItens.has(i));
   const resto = ITENS.filter(i=>!base.includes(i));
   const btn=(it)=>`<button type="button" class="item ${saiItens.has(it)?"on":""}" data-i="${ITENS.indexOf(it)}"><span class="cb ${saiItens.has(it)?"on":""}">${CHECK}</span>${esc(it)}</button>`;
   $("saiItensBox").innerHTML = base.map(btn).join("") + (resto.length? (saiOutros? resto.map(btn).join("") : `<button type="button" class="link" id="saiOutrosBtn">+ outras (${resto.length})</button>`) : "");
@@ -1398,7 +1398,7 @@ let saiPends=[];
 function organizarLocal(t){
   const s=norm(t); const num=x=>x? Number(String(x).replace(/\./g,"").replace(",",".")) : null;
   const m1=s.match(/ccs\D{0,12}(\d[\d.,]*)/), m2=s.match(/(?:cpp|cbt)\D{0,12}(\d[\d.,]*)/), m3=s.match(/(\d[\d.,]*)\s*(?:mil\s*)?(?:l\b|lt|litro)/);
-  const mapa=[["montar relat","Montar relatório"],["montei o relat","Montar relatório"],["montar isai","Montar ISAI"],["montei o isai","Montar ISAI"],["lancar nota","Lançar notas"],["lancei","Lançar notas"],["reuniao com tecnic","Reunião com técnico"],["reuniao com o tecnic","Reunião com técnico"],["reuniao com gestor","Reunião com gestores"],["reuniao com os gestor","Reunião com gestores"],["lucas","Atualizando projetos com o Lucas"],["ordenha","Rotina de ordenha"],["treina","Treinamento da equipe"],["entreg","Entrega de produtos"],["relatorio","Apresentação de relatório"],["isai","Apresentação de ISAI"],["tecnic","Acompanhar técnicos"],["vendedor","Acompanhar vendedores"],["teste","Realização de testes"]];
+  const mapa=[["montar relat","Montar relatório"],["montei o relat","Montar relatório"],["montar isai","Montar ISAI"],["montei o isai","Montar ISAI"],["lancar nota","Lançar notas"],["lancei","Lançar notas"],["reuniao com tecnic","Reunião com técnico"],["reuniao com o tecnic","Reunião com técnico"],["reuniao com gestor","Reunião com gestores"],["reuniao com os gestor","Reunião com gestores"],["lucas","Atualizando projetos com o Lucas"],["ordenha","Rotina de ordenha"],["treina","Treinamento da equipe"],["entreg","Entrega de produtos"],["relatorio","Apresentação de relatório"],["isai","Apresentação de ISAI"],["tecnic","Acompanhar técnicos"],["vendedor","Acompanhar vendedores"],["teste","Realização de testes"],["prospec","Prospecção"]];
   const feitos=mapa.filter(([k])=>s.includes(k)).map(x=>x[1]);
   const pend=[]; const pm=t.match(/(?:ficou pendente|pendente|falta|faltou|precisa|precisamos|preciso|na pr[oó]xima)\s*[:,-]?\s*([^.;\n]+)/i); if(pm) pend.push(pm[1].trim());
   let lit=m3? num(m3[1]) : null; if(lit!=null && /mil\s*(?:l\b|lt|litro)/.test(s) && lit<100) lit*=1000;
