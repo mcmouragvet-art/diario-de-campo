@@ -110,6 +110,8 @@ nav button.on{color:var(--brand);font-weight:700}
 .cores button{width:38px;height:38px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}
 .cores button.on{border-color:var(--ink)}
 .pchips{display:flex;flex-direction:column;gap:6px}
+.etapas{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.etapas .pchip{min-height:44px;font-size:15px;justify-content:center;text-align:center}
 .pchip{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;font-weight:600;min-height:48px}
 .pchip.on{border-color:var(--brand);background:var(--soft)}
 .pchip .ord{margin-left:auto;font-weight:700;color:var(--brand)}
@@ -229,7 +231,7 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     <p class="hello" id="hello">Olá, Maria Clara</p>
     <p class="sub" id="hoje" style="text-transform:none"></p>
     <div class="status" id="status">Conectando…</div>
-    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 30/11 (2) · entregas corrigidas</div>
+    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 01/12 · prospecção</div>
     <div id="jorBox"></div>
     <button class="btn big block" id="btnReg" style="margin-top:12px">🎙️ Registrar</button>
     <div class="tiny muted" style="text-align:center;margin-top:6px">Fale o que fez: “Dinho, levei peça pro Anderson” · “Augusto, 2 galões de Barrier”</div>
@@ -371,6 +373,21 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     </div>
   </section>
 
+  <!-- ============ PROSPECÇÃO ============ -->
+  <section id="v-prosp" class="hidden">
+    <p class="hello">Prospecção</p>
+    <p class="sub" style="text-transform:none">Fazendas que podem virar clientes. Combine o retorno — o app te lembra no dia.</p>
+    <button class="btn big block" id="prNovo" style="margin-top:16px">+ Nova prospecção</button>
+    <div class="stats" style="margin-top:14px">
+      <div class="stat"><b id="prAt">0</b><span>em andamento</span></div>
+      <div class="stat"><b id="prRet">0</b><span>pra retornar</span></div>
+      <div class="stat"><b id="prFe">0</b><span>viraram cliente</span></div>
+    </div>
+    <div id="prLista"></div>
+    <button class="link hidden" id="prToggle" style="margin:14px 2px">Ver encerradas</button>
+    <div id="prFim" class="hidden"></div>
+  </section>
+
   <!-- ============ SEMANA ============ -->
   <section id="v-semana" class="hidden">
     <p class="hello">Minha semana</p>
@@ -460,7 +477,7 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
   <label>Nome</label><input id="lNome" placeholder="Ex.: Fazenda Boa Vista">
   <div class="grid2">
     <div><label>Cidade</label><input id="lCidade" placeholder="Ex.: Bom Despacho/MG"></div>
-    <div><label>Tipo</label><select id="lCat"><option>Fazenda / cliente</option><option>Escritório</option><option>Cidade / outros</option></select></div>
+    <div><label>Tipo</label><select id="lCat"><option>Fazenda / cliente</option><option>Escritório</option><option>Cidade / outros</option><option>Prospecção</option></select></div>
   </div>
   <label>Cor</label><div class="cores" id="lCores"></div>
   <label>O que você costuma fazer aqui <span class="muted tiny">(já vem marcado na saída)</span></label>
@@ -471,6 +488,33 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
   <div class="row" style="margin-top:18px;gap:8px">
     <button class="btn danger hidden" id="lDel">Excluir</button>
     <button class="btn block" id="lSalvar">Salvar</button>
+  </div>
+</div></div>
+
+<!-- Prospecção -->
+<div class="sheet" id="shProsp"><div class="panel">
+  <div class="grab"></div>
+  <div class="row between"><h3 id="prTit">Nova prospecção</h3><button class="close" data-close>✕</button></div>
+  <div id="prAcoes"></div>
+  <label>Fazenda</label><input id="prNome" placeholder="Ex.: Fazenda Boa Vista">
+  <div class="grid2">
+    <div><label>Produtor / contato</label><input id="prDono" placeholder="Ex.: Sr. José"></div>
+    <div><label>Telefone</label><input id="prTel" type="tel" inputmode="tel" placeholder="(37) 9…"></div>
+  </div>
+  <div class="grid2">
+    <div><label>Cidade</label><input id="prCid" placeholder="Ex.: Pitangui/MG"></div>
+    <div><label>Vacas / litros</label><input id="prReb" placeholder="Ex.: 80 vacas · 2.000 L"></div>
+  </div>
+  <label>Ordenha / equipamento atual</label><input id="prEq" placeholder="Ex.: espinha de peixe 2x6, outra marca">
+  <label>O que ele precisa / interesse</label><input id="prInt" placeholder="Ex.: trocar a ordenha, produtos, qualidade do leite">
+  <label>Etapa</label><div class="etapas" id="prEtapas"></div>
+  <label>Próximo retorno <span class="muted tiny">(o app avisa no dia)</span></label><input type="date" id="prRetorno">
+  <label>Anotações <span class="muted tiny">(🎙️ use o microfone do teclado)</span></label>
+  <textarea id="prObs" placeholder="Ex.: 01/12 visitei, mostrou interesse em DelPro; mandar orçamento até sexta"></textarea>
+  <label>Link do Google Maps <span class="muted tiny">(opcional)</span></label><input id="prMaps" placeholder="https://maps.app.goo.gl/…">
+  <div class="row" style="margin-top:18px;gap:8px">
+    <button class="btn danger hidden" id="prDel">Excluir</button>
+    <button class="btn block" id="prSalvar">Salvar</button>
   </div>
 </div></div>
 
@@ -596,7 +640,8 @@ const TIPOS = [
 ];
 const LIM = {ccs:500, cbt:300}; // IN 76 (mil/mL)
 const ITENS_ESC = ["Montar relatório","Montar ISAI","Lançar notas","Reunião com técnico","Reunião com gestores","Atualizando projetos com o Lucas"];
-const ITENS = ["Rotina de ordenha","Treinamento da equipe","Entrega de produtos","Apresentação de relatório","Apresentação de ISAI","Acompanhar técnicos","Acompanhar vendedores","Realização de testes", ...ITENS_ESC];
+const ITENS_PROSP = ["Apresentação Nutribom/DeLaval","Avaliação da ordenha","Levantamento de necessidades","Orçamento / proposta"];
+const ITENS = ["Rotina de ordenha","Treinamento da equipe","Entrega de produtos","Apresentação de relatório","Apresentação de ISAI","Acompanhar técnicos","Acompanhar vendedores","Realização de testes", ...ITENS_ESC, ...ITENS_PROSP];
 const tipoInfo = k => TIPOS.find(t=>t.k===k) || TIPOS[TIPOS.length-1];
 const $ = id => document.getElementById(id);
 const esc_ = s => esc(s);
@@ -746,8 +791,8 @@ const strip = o => { const c=Object.assign({},o); delete c.id; return c; };
 let view="inicio", fazAtual=null, fazTab="pend";
 function irPara(v){
   view=v;
-  { const nk=["diario","fazendas","semana","entregas"].includes(v)?"mais":v; document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on", x.dataset.v===nk)); }
-  ["inicio","agenda","anotar","mais","diario","fazendas","semana","entregas"].forEach(k=>$("v-"+k).classList.toggle("hidden", k!==v));
+  { const nk=["diario","fazendas","semana","entregas","prosp"].includes(v)?"mais":v; document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on", x.dataset.v===nk)); }
+  ["inicio","agenda","anotar","mais","diario","fazendas","semana","entregas","prosp"].forEach(k=>$("v-"+k).classList.toggle("hidden", k!==v));
   if(v==="fazendas" && !fazAtual) mostrarLista();
   $("scroller").scrollTo(0,0); render();
 }
@@ -765,6 +810,9 @@ const ordenar = a => a.slice().sort((x,y)=> (x.data+(x.inicio||"")).localeCompar
 const pendAbertas = id => D.pendencias.filter(p=>!p.feita && (id? p.localId===id : true));
 const visitas = id => D.registros.filter(r=>r.localId===id);
 const ehFazenda = l => (l.categoria||"Fazenda / cliente")==="Fazenda / cliente";
+const ehProsp = l => !!l && l.categoria==="Prospecção";
+const ETAPAS = ["1º contato","Visita feita","Proposta enviada","Negociando","Fechou ✅","Não fechou"];
+const prospAtiva = l => ehProsp(l) && !/^(Fechou|Não fechou)/.test(l.etapa||"");
 const temLeite = (id, mes) => D.qualidade.some(q=>q.localId===id && q.mes===mes);
 const ultProd = id => D.producao.filter(p=>p.localId===id).sort((a,b)=>b.data.localeCompare(a.data))[0];
 const fmtL = n => fmtNum(n)+" L/dia";
@@ -851,6 +899,8 @@ function lembretes(){
   // 4) CCS/CBT do mês passado
   const fl=faltaLeite();
   if(fl.length && agora.getDate()>=3) out.push({ico:"🥛", txt:`CCS/CPP de ${MESES_L[+mesAnterior().slice(5)-1]}: falta${fl.length>1?"m":""} ${fl.length} fazenda${fl.length>1?"s":""}`, act:()=>{ fazAtual=null; irPara("fazendas"); }});
+  // 5) prospecção: retorno combinado
+  D.locais.filter(l=>prospAtiva(l) && l.retorno && l.retorno<=hj).forEach(l=>out.push({ico:"🎯", txt:`Prospecção: retornar para ${l.nome}${l.retorno<hj? " (era "+fmtData(l.retorno)+")" : " hoje"}`, act:()=>abrirProsp(l)}));
   return out;
 }
 
@@ -889,7 +939,7 @@ function renderInicio(){
   bindAg($("agHoje"));
 
   // escritório e outros locais (botões grandes)
-  const escs=locaisOrdenados().filter(l=>!ehFazenda(l));
+  const escs=locaisOrdenados().filter(l=>!ehFazenda(l) && !ehProsp(l));
   $("escBox").classList.toggle("hidden", !escs.length);
   $("escGrid").innerHTML = escs.map(l=>{
     const aberto=D.registros.find(r=>r.localId===l.id && r.data===ymd(new Date()) && r.inicio && !r.fim);
@@ -1253,7 +1303,7 @@ function bindEntries(root){
 
 /* ---- chegada e saída com 1 toque ---- */
 function inferTipo(localId){
-  const l=locById(localId); if(l && !ehFazenda(l)) return "escritorio";
+  const l=locById(localId); if(ehProsp(l)) return "comercial"; if(l && !ehFazenda(l)) return "escritorio";
   const hj=ymd(new Date());
   const ag=D.agenda.find(a=>a.data===hj && !a.feito && (a.localId===localId || (a.paradas||[]).includes(localId)));
   if(ag){ if(ehEntrega(ag)) return "entrega"; if(/mensal|bimestral|visita/i.test(ag.titulo||"")) return "ordenhabilidade"; }
@@ -1325,7 +1375,7 @@ async function sair(r, agItem){
 let saiOutros=false;
 function montarSaiItens(){
   const l=saiReg? locById(saiReg.localId):null; const pad=(l&&l.padrao||[]).filter(x=>ITENS.includes(x));
-  const doTipo = (l && !ehFazenda(l))? ITENS_ESC : ITENS.filter(i=>!ITENS_ESC.includes(i));
+  const doTipo = ehProsp(l)? ITENS_PROSP : (l && !ehFazenda(l))? ITENS_ESC : ITENS.filter(i=>!ITENS_ESC.includes(i)&&!ITENS_PROSP.includes(i));
   const base = pad.length? ITENS.filter(i=>pad.includes(i)||saiItens.has(i)) : ITENS.filter(i=>doTipo.includes(i)||saiItens.has(i));
   const resto = ITENS.filter(i=>!base.includes(i));
   const btn=(it)=>`<button type="button" class="item ${saiItens.has(it)?"on":""}" data-i="${ITENS.indexOf(it)}"><span class="cb ${saiItens.has(it)?"on":""}">${CHECK}</span>${esc(it)}</button>`;
@@ -1391,7 +1441,7 @@ $("saiOrg").onclick=async()=>{
 /* ---- MAIS ---- */
 function renderMais(){
   const np=pendAbertas().length;
-  const it=[["diario","📖","Diário","Tudo o que você fez, com busca"],["fazendas","🏡","Fazendas",np? `${np} pendência${np>1?"s":""} · histórico e leite` : "Pendências, histórico e leite"],["entregas","🚚","Entregas", (()=>{ const n=entregasSemana().length; return n? `${n} prevista${n>1?"s":""} esta semana` : "Previsões e rotas por região"; })()],["semana","📊","Semana","Resumo e relatório"]];
+  const it=[["diario","📖","Diário","Tudo o que você fez, com busca"],["fazendas","🏡","Fazendas",np? `${np} pendência${np>1?"s":""} · histórico e leite` : "Pendências, histórico e leite"],["entregas","🚚","Entregas", (()=>{ const n=entregasSemana().length; return n? `${n} prevista${n>1?"s":""} esta semana` : "Previsões e rotas por região"; })()],["prosp","🎯","Prospecção", (()=>{ const a=D.locais.filter(prospAtiva), v=a.filter(l=>l.retorno&&l.retorno<=ymd(new Date())).length; return a.length? `${a.length} em andamento${v? " · "+v+" pra retornar":""}` : "Fazendas que podem virar clientes"; })()],["semana","📊","Semana","Resumo e relatório"]];
   $("maisLista").innerHTML=it.map(([v,ic,t,s])=>`<button class="frow" data-v="${v}" style="min-height:76px"><span style="font-size:26px">${ic}</span><span class="grow"><b>${t}</b><br><span class="s">${s}</span></span><span class="muted" style="font-size:22px">›</span></button>`).join("");
   $("maisLista").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ if(b.dataset.v==="fazendas") fazAtual=null; irPara(b.dataset.v); });
 }
@@ -1875,7 +1925,7 @@ function renderFazendas(){
   fazAtual=null; mostrarLista();
   const ult={}; D.registros.forEach(r=>{ if(r.localId && (!ult[r.localId]||r.data>ult[r.localId])) ult[r.localId]=r.data; });
   const mA=mesAnterior();
-  $("fzCards").innerHTML = D.locais.length? locaisOrdenados().map(l=>{
+  $("fzCards").innerHTML = D.locais.length? locaisOrdenados().filter(l=>!ehProsp(l)).map(l=>{
     const np=pendAbertas(l.id).length, nv=visitas(l.id).length;
     const fl=ehFazenda(l) && !temLeite(l.id,mA);
     return `<button class="farm" data-id="${esc(l.id)}" style="width:100%;min-height:0;margin-bottom:10px;flex-direction:row;align-items:center;gap:12px">
@@ -2066,6 +2116,77 @@ $("lDel").onclick=async()=>{
   if(await apagar("locais", editLoc.id, "Local excluído (registros antigos mantidos)")){ fechar("shLoc"); fazAtual=null; renderFazendas(); }
 };
 
+/* ================= PROSPECÇÃO ================= */
+let prEdit=null, prEtapa=ETAPAS[0], prDelArm=false, prVerFim=false;
+const soNum = t => String(t||"").replace(/\D/g,"");
+const waLink = t => { let n=soNum(t); if(!n) return ""; if(n.length<=11) n="55"+n; return "https://wa.me/"+n; };
+function prCard(l){
+  const hj=ymd(new Date()), ult=visitas(l.id).map(r=>r.data).sort().pop();
+  const atras = prospAtiva(l) && l.retorno && l.retorno<=hj;
+  return `<button class="farm" data-pr="${esc(l.id)}" style="width:100%;min-height:0;margin-bottom:10px;flex-direction:row;align-items:center;gap:12px">
+    <span class="pin" style="font-size:18px">🎯</span>
+    <span class="grow"><b>${esc(l.nome)}</b><span>${esc([l.dono,l.cidade].filter(Boolean).join(" · "))}</span><br>
+    <span>${esc(l.etapa||"1º contato")}${l.rebanho? " · "+esc(l.rebanho):""}${ult? " · última visita "+fmtData(ult):""}</span>
+    ${l.retorno && prospAtiva(l)? `<br><span class="${atras?"flag":""}" style="margin-top:4px">📅 retorno ${l.retorno===hj?"hoje":fmtData(l.retorno)}</span>`:""}</span>
+    <span class="muted" style="font-size:22px">›</span></button>`;
+}
+function renderProsp(){
+  const hj=ymd(new Date()), ps=D.locais.filter(ehProsp);
+  const at=ps.filter(prospAtiva).sort((a,b)=>(a.retorno||"9999").localeCompare(b.retorno||"9999")||a.nome.localeCompare(b.nome,"pt-BR"));
+  const fim=ps.filter(l=>!prospAtiva(l));
+  const clientes=D.locais.filter(l=>l.prospVirou).length;
+  $("prAt").textContent=at.length; $("prRet").textContent=at.filter(l=>l.retorno&&l.retorno<=hj).length; $("prFe").textContent=clientes;
+  $("prLista").innerHTML = at.length? `<h2>Em andamento</h2>`+at.map(prCard).join("") : `<div class="card" style="margin-top:14px"><div class="empty">Nenhuma prospecção em andamento.<br>Toque em <b>+ Nova prospecção</b> quando conhecer uma fazenda.</div></div>`;
+  $("prToggle").classList.toggle("hidden", !fim.length);
+  $("prToggle").textContent = prVerFim? "Esconder encerradas" : `Ver encerradas (${fim.length})`;
+  $("prFim").classList.toggle("hidden", !prVerFim || !fim.length);
+  $("prFim").innerHTML = fim.map(prCard).join("");
+  document.querySelectorAll("#v-prosp [data-pr]").forEach(b=>b.onclick=()=>abrirProsp(locById(b.dataset.pr)));
+}
+$("prToggle").onclick=()=>{ prVerFim=!prVerFim; renderProsp(); };
+$("prNovo").onclick=()=>abrirProsp(null);
+function montarEtapas(){
+  $("prEtapas").innerHTML=ETAPAS.map(e=>`<button type="button" class="pchip ${e===prEtapa?"on":""}" data-e="${esc(e)}">${esc(e)}</button>`).join("");
+  $("prEtapas").querySelectorAll("button").forEach(b=>b.onclick=()=>{ prEtapa=b.dataset.e; montarEtapas(); });
+}
+function abrirProsp(l){
+  prEdit=l||null; prDelArm=false; prEtapa=(l&&l.etapa)||ETAPAS[0];
+  $("prTit").textContent = l? l.nome : "Nova prospecção";
+  $("prNome").value=l?l.nome:""; $("prDono").value=l?(l.dono||""):""; $("prTel").value=l?(l.telefone||""):"";
+  $("prCid").value=l?(l.cidade||""):""; $("prReb").value=l?(l.rebanho||""):""; $("prEq").value=l?(l.equipamento||""):"";
+  $("prInt").value=l?(l.interesse||""):""; $("prRetorno").value=l?(l.retorno||""):""; $("prObs").value=l?(l.obs||""):""; $("prMaps").value=l?(l.mapsLink||""):"";
+  $("prDel").classList.toggle("hidden", !l); $("prDel").textContent="Excluir";
+  let ac="";
+  if(l){
+    const aberto=D.registros.find(r=>r.localId===l.id && r.data===ymd(new Date()) && r.inicio && !r.fim);
+    ac+=`<button class="btn big block" id="prCheg" style="margin-top:12px">${aberto? "🚗 Saí daqui — contar o que fiz" : "📍 Estou aqui agora (registrar visita)"}</button>`;
+    const tel=soNum(l.telefone), wa=waLink(l.telefone), mp=l.mapsLink && /^https?:\/\//.test(l.mapsLink);
+    if(tel||mp) ac+=`<div class="row" style="gap:8px;margin-top:8px">${tel?`<a class="btn soft grow" href="tel:${esc(tel)}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">📞 Ligar</a><a class="btn soft grow" href="${esc(wa)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">💬 WhatsApp</a>`:""}${mp?`<a class="btn soft grow" href="${esc(l.mapsLink)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">📍 Mapa</a>`:""}</div>`;
+    if(prospAtiva(l)) ac+=`<button class="btn soft block" id="prVirou" style="margin-top:8px">✅ Fechou! Virar cliente</button>`;
+  }
+  $("prAcoes").innerHTML=ac;
+  if($("prCheg")) $("prCheg").onclick=()=>{ const aberto=D.registros.find(r=>r.localId===l.id && r.data===ymd(new Date()) && r.inicio && !r.fim); fechar("shProsp"); if(aberto) sair(aberto); else chegar(l.id); };
+  if($("prVirou")) $("prVirou").onclick=async()=>{
+    if(await salvar("locais", l.id, Object.assign(strip(l),{categoria:"Fazenda / cliente", etapa:"Fechou ✅", prospVirou:true, retorno:"", viraClienteEm:nowISO()}), "🎉 "+l.nome+" agora é cliente!")) fechar("shProsp");
+  };
+  montarEtapas(); abrir("shProsp");
+}
+$("prSalvar").onclick=async()=>{
+  const nome=$("prNome").value.trim(); if(!nome){ toast("Dê um nome à fazenda"); return; }
+  $("prSalvar").disabled=true;
+  const base=prEdit? strip(prEdit) : {cor:(()=>{ const u=D.locais.map(corDe); return [...Array(10).keys()].find(i=>!u.includes(i)) ?? (D.locais.length%10); })(), padrao:[], criadoEm:nowISO()};
+  const virou=/^Fechou/.test(prEtapa);
+  const o=Object.assign(base,{nome, dono:$("prDono").value.trim(), telefone:$("prTel").value.trim(), cidade:$("prCid").value.trim(), rebanho:$("prReb").value.trim(), equipamento:$("prEq").value.trim(), interesse:$("prInt").value.trim(), etapa:prEtapa, retorno: virou||/^Não/.test(prEtapa)? "" : $("prRetorno").value, obs:$("prObs").value.trim(), mapsLink:$("prMaps").value.trim(), categoria: virou? "Fazenda / cliente" : "Prospecção", atualizadoEm:nowISO()});
+  if(virou){ o.prospVirou=true; o.viraClienteEm=o.viraClienteEm||nowISO(); }
+  if(await salvar("locais", prEdit? prEdit.id : uid(), o, virou? "🎉 "+nome+" agora é cliente!" : "🎯 Prospecção salva")) fechar("shProsp");
+  $("prSalvar").disabled=false;
+};
+$("prDel").onclick=async()=>{
+  if(!prEdit) return;
+  if(!prDelArm){ prDelArm=true; $("prDel").textContent="Toque de novo"; return; }
+  if(await apagar("locais", prEdit.id, "Prospecção excluída")) fechar("shProsp");
+};
+
 /* ================= SEMANA ================= */
 let semOff=0;
 function inicioSemana(off){ const d=new Date(); d.setHours(0,0,0,0); const dow=(d.getDay()+6)%7; d.setDate(d.getDate()-dow+off*7); return d; }
@@ -2137,6 +2258,11 @@ function gerarRelatorio(){
   { const en=lst.filter(r=>r.tipo==="entrega"); if(en.length){ t+=`\n*ENTREGAS FEITAS (${en.length})*\n`; en.forEach(r=>t+=`- ${fmtData(r.data)} ${localNome(r)}${r.descricao? ": "+r.descricao.replace(/\n/g," ") : ""}\n`); } }
   const pw=D.producao.filter(p=>keys.includes(p.data));
   if(pw.length){ t+=`\n*PRODUÇÃO DE LEITE ANOTADA*\n`; pw.sort((a,b)=>a.data.localeCompare(b.data)).forEach(p=>{ const l=locById(p.localId); t+=`- ${l?l.nome:"?"}: ${fmtL(p.litros)} (${fmtData(p.data)})\n`; }); }
+  { const pv=lst.filter(r=>ehProsp(locById(r.localId)) || r.tipo==="comercial"), pn=D.locais.filter(l=>ehProsp(l) && (l.criadoEm||"").slice(0,10)>=keys[0] && (l.criadoEm||"").slice(0,10)<=keys[6]), pa=D.locais.filter(prospAtiva);
+    if(pv.length||pn.length){ t+=`\n*PROSPECÇÃO*\n`;
+      if(pn.length) t+=`Novas: ${pn.map(l=>l.nome).join(", ")}\n`;
+      pv.forEach(r=>t+=`- ${fmtData(r.data)} ${localNome(r)}${r.descricao? ": "+r.descricao.replace(/\n/g," ") : ""}\n`);
+      if(pa.length){ t+=`Em andamento (${pa.length}):\n`; pa.forEach(l=>t+=`- ${l.nome}${l.cidade?" ("+l.cidade+")":""} — ${l.etapa||"1º contato"}${l.retorno? " · retorno "+fmtData(l.retorno):""}\n`); } } }
   const pend=pendAbertas();
   if(pend.length){ t+=`\n*PENDÊNCIAS EM ABERTO*\n`; pend.forEach(p=>{ const l=locById(p.localId); t+=`- ${l?l.nome+": ":""}${p.texto}\n`; }); }
   return t;
@@ -2160,7 +2286,7 @@ function badges(){
 }
 function render(){
   badges();
-  if(view==="inicio") renderInicio(); else if(view==="mais") renderMais(); else if(view==="agenda") renderAgenda(); else if(view==="anotar") renderAnotar(); else if(view==="diario") renderDiario(); else if(view==="fazendas") renderFazendas(); else if(view==="entregas") renderEntregas(); else renderSemana();
+  if(view==="inicio") renderInicio(); else if(view==="mais") renderMais(); else if(view==="agenda") renderAgenda(); else if(view==="anotar") renderAnotar(); else if(view==="diario") renderDiario(); else if(view==="fazendas") renderFazendas(); else if(view==="entregas") renderEntregas(); else if(view==="prosp") renderProsp(); else renderSemana();
 }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) render(); });
 (async()=>{
