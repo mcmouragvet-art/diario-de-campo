@@ -403,6 +403,7 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     </div>
     <h2>⏱ Jornada de trabalho</h2><div class="card pad" id="jorSemana"></div>
     <button class="btn block" id="btnRel" style="margin-top:14px">📋 Gerar relatório da semana</button>
+    <button class="btn soft block" id="btnRH" style="margin-top:8px">📄 Relatório em PDF para o RH</button>
     <h2>Por tipo de serviço</h2><div class="card pad" id="porTipo" style="padding-top:4px;padding-bottom:4px"></div>
     <h2>O que foi feito</h2><div class="card pad" id="porItem" style="padding-top:4px;padding-bottom:4px"></div>
     <h2>Por local</h2><div class="card pad" id="porLocal" style="padding-top:4px;padding-bottom:4px"></div>
@@ -621,6 +622,23 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
   <pre class="report" id="relTxt"></pre>
   <button class="btn block" id="btnCopiar" style="margin-top:12px">Copiar texto</button>
   <button class="btn soft block hidden" id="btnShare" style="margin-top:8px">Enviar (WhatsApp, e-mail…)</button>
+</div></div>
+
+<!-- Relatório RH (PDF) -->
+<div class="sheet" id="shRH"><div class="panel">
+  <div class="grab"></div>
+  <div class="row between"><h3>📄 Relatório para o RH</h3><button class="close" data-close>✕</button></div>
+  <p class="small muted">PDF com gráficos da jornada, atendimentos, tipos de serviço e locais. Funciona sem internet.</p>
+  <label>Período</label>
+  <div class="pchips" id="rhPer"></div>
+  <div class="grid2 hidden" id="rhDatas">
+    <div><label>De</label><input type="date" id="rhDe"></div>
+    <div><label>Até</label><input type="date" id="rhAte"></div>
+  </div>
+  <p class="small" id="rhResumo" style="margin:12px 2px 0"></p>
+  <label>Observação para o RH (opcional)</label>
+  <textarea id="rhObs" rows="3" placeholder="Ex.: neste período também coordenei a equipe técnica e fiz o start da Fazenda…"></textarea>
+  <button class="btn block" id="rhGerar" style="margin-top:14px">Gerar PDF</button>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -1441,9 +1459,9 @@ $("saiOrg").onclick=async()=>{
 /* ---- MAIS ---- */
 function renderMais(){
   const np=pendAbertas().length;
-  const it=[["diario","📖","Diário","Tudo o que você fez, com busca"],["fazendas","🏡","Fazendas",np? `${np} pendência${np>1?"s":""} · histórico e leite` : "Pendências, histórico e leite"],["entregas","🚚","Entregas", (()=>{ const n=entregasSemana().length; return n? `${n} prevista${n>1?"s":""} esta semana` : "Previsões e rotas por região"; })()],["prosp","🎯","Prospecção", (()=>{ const a=D.locais.filter(prospAtiva), v=a.filter(l=>l.retorno&&l.retorno<=ymd(new Date())).length; return a.length? `${a.length} em andamento${v? " · "+v+" pra retornar":""}` : "Fazendas que podem virar clientes"; })()],["semana","📊","Semana","Resumo e relatório"]];
+  const it=[["diario","📖","Diário","Tudo o que você fez, com busca"],["fazendas","🏡","Fazendas",np? `${np} pendência${np>1?"s":""} · histórico e leite` : "Pendências, histórico e leite"],["entregas","🚚","Entregas", (()=>{ const n=entregasSemana().length; return n? `${n} prevista${n>1?"s":""} esta semana` : "Previsões e rotas por região"; })()],["prosp","🎯","Prospecção", (()=>{ const a=D.locais.filter(prospAtiva), v=a.filter(l=>l.retorno&&l.retorno<=ymd(new Date())).length; return a.length? `${a.length} em andamento${v? " · "+v+" pra retornar":""}` : "Fazendas que podem virar clientes"; })()],["semana","📊","Semana","Resumo e relatório"],["rh","📄","Relatório para o RH","PDF com gráficos da jornada e dos atendimentos"]];
   $("maisLista").innerHTML=it.map(([v,ic,t,s])=>`<button class="frow" data-v="${v}" style="min-height:76px"><span style="font-size:26px">${ic}</span><span class="grow"><b>${t}</b><br><span class="s">${s}</span></span><span class="muted" style="font-size:22px">›</span></button>`).join("");
-  $("maisLista").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ if(b.dataset.v==="fazendas") fazAtual=null; irPara(b.dataset.v); });
+  $("maisLista").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ if(b.dataset.v==="rh") return abrirRH(); if(b.dataset.v==="fazendas") fazAtual=null; irPara(b.dataset.v); });
 }
 
 /* ---- registro rápido (2 toques) ---- */
@@ -2273,6 +2291,229 @@ $("btnCopiar").onclick=async()=>{
   try{ await navigator.clipboard.writeText($("relTxt").textContent); $("btnCopiar").textContent="Copiado ✓"; }
   catch(e){ const r=document.createRange(); r.selectNodeContents($("relTxt")); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast("Texto selecionado — use Copiar do celular"); }
 };
+
+/* ================= RELATÓRIO PDF PARA O RH ================= */
+/* PDF montado no próprio celular (funciona sem internet): texto + barras desenhadas */
+const RH_W1=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,761,556,556,222,556,333,1000,556,556,333,1000,667,333,1000,556,611,556,556,222,222,333,333,350,556,1000,333,1000,500,333,944,556,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500], RH_W2=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,761,556,611,278,556,500,1000,556,556,333,1000,667,333,1000,611,611,611,611,278,278,500,500,350,556,1000,333,1000,556,333,944,611,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556];
+function mkPDF(){
+  const W=595.28, H=841.89, pages=[]; let s=null;
+  const ESP={"–":"\x96","—":"\x97","•":"\x95","…":"\x85","‘":"\x91","’":"\x92","“":"\x93","”":"\x94","€":"\x80"};
+  const enc=t=>{ let o=""; for(const ch of String(t??"")){ const c=ch.codePointAt(0); if(ESP[ch]) o+=ESP[ch]; else if(c>=32&&c<127) o+=ch; else if(c>=128&&c<256) o+=ch; else if(c===10||c===9) o+=" "; } return o.replace(/ {2,}/g," "); };
+  const tw=(t,sz,b)=>{ let w=0; for(const ch of enc(t)){ const c=ch.charCodeAt(0); w+=((b?RH_W2:RH_W1)[c-32]||556); } return w*sz/1000; };
+  const pe=t=>t.replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");
+  const col=h=>{ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255].map(v=>(v/255).toFixed(3)).join(" "); };
+  const f=n=>(+n).toFixed(2);
+  const corta=(t,sz,b,max)=>{ t=enc(t); if(!max||tw(t,sz,b)<=max) return t; while(t.length>1&&tw(t+"\x85",sz,b)>max) t=t.slice(0,-1); return t.trimEnd()+"\x85"; };
+  const api={W,H,tw,
+    page(){ s=[]; pages.push(s); },
+    rect(x,y,w,h,c){ if(w<=0||h<=0) return; s.push(col(c)+" rg "+f(x)+" "+f(H-y-h)+" "+f(w)+" "+f(h)+" re f"); },
+    line(x1,y1,x2,y2,c,lw,dash){ s.push("q "+col(c)+" RG "+(lw||.6)+" w "+(dash?"[3 2] 0 d ":"")+f(x1)+" "+f(H-y1)+" m "+f(x2)+" "+f(H-y2)+" l S Q"); },
+    text(x,y,t,sz,o){ o=o||{}; const e=corta(t,sz,o.b,o.max); const w=tw(e,sz,o.b); let xx=x; if(o.al==="r") xx=x-w; else if(o.al==="c") xx=x-w/2;
+      const fo="BT /"+(o.b?"F2":"F1")+" "+sz+" Tf "+col(o.c||"#1d2721")+" rg ";
+      if(o.rot){ const a=o.rot*Math.PI/180, c=Math.cos(a), sn=Math.sin(a); const dx=o.al==="r"? -w*c : 0, dy=o.al==="r"? -w*sn : 0;
+        s.push(fo+c.toFixed(4)+" "+sn.toFixed(4)+" "+(-sn).toFixed(4)+" "+c.toFixed(4)+" "+f(x+dx)+" "+f(H-y+dy)+" Tm ("+pe(e)+") Tj ET"); }
+      else s.push(fo+f(xx)+" "+f(H-y)+" Td ("+pe(e)+") Tj ET");
+      return w; },
+    wrap(t,sz,max,b){ const out=[]; String(t??"").split(/\n/).forEach(par=>{ let ln=""; par.split(/ +/).forEach(wd=>{ const tt=ln? ln+" "+wd : wd; if(tw(tt,sz,b)>max && ln){ out.push(ln); ln=wd; } else ln=tt; }); out.push(ln); }); return out; },
+    build(){
+      const obj=[]; const add=x=>{ obj.push(x); return obj.length; };
+      add("<< /Type /Catalog /Pages 2 0 R >>"); add("");
+      const f1=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      const f2=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      const kids=[];
+      pages.forEach(p=>{ const c=p.join("\n"); const ci=add("<< /Length "+c.length+" >>\nstream\n"+c+"\nendstream");
+        kids.push(add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 "+f1+" 0 R /F2 "+f2+" 0 R >> >> /Contents "+ci+" 0 R >>")); });
+      obj[1]="<< /Type /Pages /Kids ["+kids.map(k=>k+" 0 R").join(" ")+"] /Count "+kids.length+" >>";
+      let out="%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const offs=[];
+      obj.forEach((o,i)=>{ offs.push(out.length); out+=(i+1)+" 0 obj\n"+o+"\nendobj\n"; });
+      const xr=out.length; out+="xref\n0 "+(obj.length+1)+"\n0000000000 65535 f \n"+offs.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("");
+      out+="trailer\n<< /Size "+(obj.length+1)+" /Root 1 0 R /Info << /Title (Relatorio de atividades e jornada - Maria Clara Garcia) /Producer (Diario de Campo) >> >>\nstartxref\n"+xr+"\n%%EOF";
+      const u=new Uint8Array(out.length); for(let i=0;i<out.length;i++) u[i]=out.charCodeAt(i)&255; return u;
+    }};
+  return api;
+}
+
+const RH_REF_DIA=528; /* 44 h semanais ÷ 5 dias = 8h48 */
+function rhPeriodo(k){
+  const hj=new Date(); hj.setHours(0,0,0,0); const d0=new Date(hj);
+  if(k==="mes"){ d0.setDate(1); return [ymd(d0), ymd(hj)]; }
+  if(k==="mesant"){ const a=new Date(hj.getFullYear(),hj.getMonth()-1,1), b=new Date(hj.getFullYear(),hj.getMonth(),0); return [ymd(a), ymd(b)]; }
+  if(k==="3m"){ d0.setDate(d0.getDate()-89); return [ymd(d0), ymd(hj)]; }
+  if(k==="tudo"){ const ds=[...D.registros.map(r=>r.data), ...jornadas().map(j=>j.data), ...diarioTxt().map(x=>x.data)].filter(Boolean).sort(); return [ds[0]||ymd(hj), ymd(hj)]; }
+  return [$("rhDe").value, $("rhAte").value];
+}
+function rhDados(ini, fim){
+  const dentro=s=>s&&s>=ini&&s<=fim;
+  const regs=D.registros.filter(r=>dentro(r.data));
+  const dias=[]; for(let d=parseYmd(ini); ymd(d)<=fim; d.setDate(d.getDate()+1)) dias.push(ymd(d));
+  const hoje=ymd(new Date());
+  const lin=dias.map(k=>{ const j=jorDia(k), rs=ordenar(regs.filter(r=>r.data===k)), di=diarioTxt().filter(x=>x.data===k);
+    const jm=jorMin(j), loc=rs.reduce((s,r)=>s+minutos(r.inicio,r.fim),0);
+    return {k, j, jm, aberta: !!j && !j.fim && k!==hoje, loc, rs, di, ativo: !!j || rs.length>0 || di.length>0}; }).filter(x=>x.ativo);
+  const comJ=lin.filter(x=>x.j && x.jm>0);
+  const jTot=comJ.reduce((s,x)=>s+x.jm,0), locJ=comJ.reduce((s,x)=>s+Math.min(x.loc,x.jm),0);
+  const locTot=regs.reduce((s,r)=>s+minutos(r.inicio,r.fim),0);
+  const sem={}; comJ.forEach(x=>{ const d=parseYmd(x.k), dow=(d.getDay()+6)%7; d.setDate(d.getDate()-dow); const w=ymd(d); (sem[w] ||= {w, min:0, dias:0}); sem[w].min+=x.jm; sem[w].dias++; });
+  const pt={}, pi={}, pl={};
+  regs.forEach(r=>{ const m=minutos(r.inicio,r.fim), t=tipoInfo(r.tipo);
+    (pt[t.k] ||= {label:t.n,n:0,min:0}); pt[t.k].n++; pt[t.k].min+=m;
+    (r.feitos||[]).forEach(f=>{ (pi[f] ||= {label:f,n:0,min:0}); pi[f].n++; });
+    const lk=r.localId||r.localNome||"?", cid=localCidade(r); (pl[lk] ||= {label:localNome(r)+(cid?" ("+cid+")":""),n:0,min:0}); pl[lk].n++; pl[lk].min+=m; });
+  const fz=new Set(regs.filter(r=>{ const l=locById(r.localId); return l&&ehFazenda(l); }).map(r=>r.localId)).size;
+  return {ini, fim, lin, comJ, jTot, locJ, locTot, regs, sem:Object.values(sem).sort((a,b)=>a.w.localeCompare(b.w)), pt, pi, pl, fz,
+    km: regs.reduce((s,r)=>s+(Number(r.km)||0),0), locais:new Set(regs.map(r=>r.localId||r.localNome)).size,
+    acima: comJ.filter(x=>x.jm>RH_REF_DIA).length, abertas: lin.filter(x=>x.aberta).length};
+}
+function gerarPDFRH(ini, fim, obs){
+  const R=rhDados(ini, fim); if(!R.lin.length) return null;
+  const P=mkPDF(), W=P.W, M=40, CW=W-2*M;
+  const AZ="#103f8c", AZ3="#b9cdec", AZ4="#eef3fb", TX="#1d2721", TX2="#47524b", MU="#78827c", LN="#dfe4ec", RF="#b3412f";
+  const fD=s=>parseYmd(s).toLocaleDateString("pt-BR"), fDM=s=>fmtData(s);
+  const per=fD(ini)+" a "+fD(fim);
+  let y=0, pg=0;
+  const rodape=()=>{ P.line(M,812,W-M,812,LN,.6); P.text(M,824,"MARIA CLARA GARCIA · Relatório de atividades e jornada · "+per,7.5,{c:MU}); P.text(W-M,824,"Página "+pg,7.5,{c:MU,al:"r"}); };
+  const nova=()=>{ if(pg) rodape(); P.page(); pg++; y=M;
+    if(pg>1){ P.text(M,y+8,"RELATÓRIO DE ATIVIDADES E JORNADA — "+per,8,{b:true,c:AZ}); P.line(M,y+14,W-M,y+14,AZ3,.8); y+=30; } };
+  const cabe=h=>{ if(y+h>800) nova(); };
+  const titulo=(t,sub,prox)=>{ cabe(prox||60); P.rect(M,y,4,14,AZ); P.text(M+10,y+11,t,11.5,{b:true,c:AZ}); if(sub) P.text(W-M,y+11,sub,8,{c:MU,al:"r",max:CW*.55}); y+=24; };
+
+  /* ---- cabeçalho ---- */
+  nova();
+  P.rect(0,0,W,108,AZ);
+  P.text(M,40,"RELATÓRIO DE ATIVIDADES E JORNADA DE TRABALHO",15,{b:true,c:"#ffffff"});
+  P.text(M,60,"MARIA CLARA GARCIA  ·  Médica Veterinária  ·  Coordenadora Técnica",10.5,{c:"#ffffff"});
+  P.text(M,76,"Nutribom — Representante DeLaval  ·  Bom Despacho/MG",9.5,{c:"#d6e2f5"});
+  P.text(M,95,"Período: "+per+"   ·   Emitido em "+new Date().toLocaleDateString("pt-BR"),9,{c:"#d6e2f5"});
+  y=128;
+
+  /* ---- indicadores ---- */
+  const medJ=R.comJ.length? Math.round(R.jTot/R.comJ.length) : 0, nSem=R.sem.length, medS=nSem? Math.round(R.jTot/nSem) : 0;
+  const kp=[[String(R.lin.length),"dias com atividade"],[fmtH(R.jTot),"jornada total registrada"],[fmtH(medJ),"média por dia trabalhado"],[fmtH(medS),"média por semana"],
+            [String(R.regs.length),"atendimentos"],[String(R.locais),"locais atendidos"+(R.fz? " ("+R.fz+" fazendas)":"")],[fmtH(R.locTot),"em atendimento nos locais"],
+            R.km? [fmtNum(R.km)+" km","rodados (anotados)"] : [String(R.acima),"dias acima de 8h48"]];
+  const kw=(CW-3*8)/4, kh=50;
+  kp.forEach(([v,l],i)=>{ const x=M+(i%4)*(kw+8), yy=y+Math.floor(i/4)*(kh+8); P.rect(x,yy,kw,kh,AZ4); P.rect(x,yy,3,kh,AZ); P.text(x+12,yy+24,v,17,{b:true,c:AZ,max:kw-16}); P.text(x+12,yy+39,l,7.8,{c:TX2,max:kw-16}); });
+  y+=2*kh+8+20;
+  if(R.comJ.length){
+    const fora=Math.max(0,R.jTot-R.locJ), pl=R.jTot? R.locJ/R.jTot : 0, pp=Math.round(pl*100);
+    P.text(M,y,"Composição da jornada registrada",9,{b:true,c:TX}); y+=7;
+    P.rect(M,y,CW*pl,14,AZ); P.rect(M+CW*pl,y,CW*(1-pl),14,AZ3); y+=27;
+    P.rect(M,y-7,8,8,AZ); P.text(M+12,y,"Em atendimento nos locais: "+fmtH(R.locJ)+" ("+pp+"%)",8.5,{c:TX2});
+    P.rect(M+CW/2-20,y-7,8,8,AZ3); P.text(M+CW/2-8,y,"Deslocamento, escritório e demais tarefas: "+fmtH(fora)+" ("+(100-pp)+"%)",8.5,{c:TX2,max:CW/2+8}); y+=26;
+  }
+
+  /* ---- barras verticais (a = parte escura, b = parte clara, em minutos) ---- */
+  const barras=(itens, ref, refTxt, alt)=>{
+    const h=alt||150, x0=M+30, w=CW-30, n=itens.length, gira=n>12; cabe(h+(gira?60:44));
+    const mx=Math.max(ref||0, ...itens.map(i=>i.a+i.b), 60); const passo=mx>3000? 600 : mx>1200? 240 : 120; const top=Math.ceil(mx*1.1/passo)*passo;
+    for(let v=0; v<=top; v+=passo){ const yy=y+h-(v/top)*h; P.line(x0,yy,x0+w,yy,v?"#edf0f4":"#b7c0cc",.5); P.text(x0-4,yy+3,Math.round(v/60)+"h",7,{c:MU,al:"r"}); }
+    const slot=w/n, bw=Math.min(28,slot*.7), cada=Math.max(1,Math.ceil(n/31));
+    itens.forEach((it,i)=>{ const cx=x0+slot*i+slot/2, ha=(it.a/top)*h, hb=(it.b/top)*h;
+      P.rect(cx-bw/2,y+h-ha,bw,ha,AZ); P.rect(cx-bw/2,y+h-ha-hb,bw,hb,AZ3);
+      if(n<=16 && it.a+it.b) P.text(cx,y+h-ha-hb-3,fmtH(it.a+it.b),6.5,{c:TX2,al:"c"});
+      if(i%cada===0){ if(gira) P.text(cx+2,y+h+6,it.lab,6.5,{c:MU,rot:45,al:"r"}); else P.text(cx,y+h+11,it.lab,7,{c:MU,al:"c"}); } });
+    if(ref){ const yy=y+h-(ref/top)*h; P.line(x0,yy,x0+w,yy,RF,.9,true); P.text(x0+w,yy-3,refTxt,7,{c:RF,al:"r",b:true}); }
+    y+=h+(gira?36:24);
+  };
+  const legenda=(a,b)=>{ P.rect(M+30,y-7,8,8,AZ); const w1=P.text(M+42,y,a,8,{c:TX2}); P.rect(M+56+w1,y-7,8,8,AZ3); P.text(M+68+w1,y,b,8,{c:TX2}); y+=24; };
+
+  if(R.comJ.length){
+    titulo("Jornada diária","referência: 8h48 por dia (44 h semanais, de segunda a sexta)",230);
+    barras(R.comJ.map(x=>({lab:fDM(x.k), a:Math.min(x.loc,x.jm), b:Math.max(0,x.jm-x.loc)})), RH_REF_DIA, "8h48");
+    legenda("Em atendimento nos locais","Deslocamento, escritório e demais tarefas");
+    if(R.sem.length>1){
+      titulo("Horas por semana","referência: 44 h",190);
+      barras(R.sem.map(s=>({lab:"sem. "+fDM(s.w)+" ("+s.dias+"d)", a:s.min, b:0})), 2640, "44h", 120);
+    }
+  }
+
+  /* ---- barras horizontais ---- */
+  const hb=(map, porMin, limite)=>{ let arr=Object.values(map).sort((a,b)=>porMin? (b.min-a.min)||(b.n-a.n) : (b.n-a.n)||(b.min-a.min)); const resto=arr.slice(limite||99); arr=arr.slice(0,limite||99);
+    if(resto.length) arr.push({label:"Outros ("+resto.length+")", n:resto.reduce((s,a)=>s+a.n,0), min:resto.reduce((s,a)=>s+a.min,0)});
+    const totMin=Object.values(map).reduce((s,a)=>s+a.min,0), totN=Object.values(map).reduce((s,a)=>s+a.n,0);
+    const mx=Math.max(...arr.map(a=>porMin? a.min : a.n),1), lw=165, bx=M+lw+6, bwM=CW-lw-6-118;
+    arr.forEach(a=>{ cabe(18); const v=porMin? a.min : a.n;
+      P.text(M,y+9,a.label,8.5,{c:TX,max:lw});
+      P.rect(bx,y+1,bwM,10,AZ4); P.rect(bx,y+1,Math.max(1.5,bwM*v/mx),10,AZ);
+      const pct=porMin? (totMin? Math.round(a.min/totMin*100):0) : Math.round(a.n/totN*100);
+      P.text(W-M,y+9,(porMin? fmtH(a.min)+" · "+pct+"% · "+a.n+"×" : a.n+"×"+(a.min? " · "+fmtH(a.min):"")),8,{c:TX2,al:"r",b:true}); y+=17; });
+    y+=14;
+  };
+  if(R.regs.length){
+    const temMin=R.locTot>0;
+    const alt=(m,lim)=>Math.min(Object.keys(m).length,(lim||99)+1)*17+44;
+    titulo("Tempo por tipo de serviço", temMin? "horas em atendimento · % · nº de atendimentos" : "nº de atendimentos", alt(R.pt));
+    hb(R.pt, temMin);
+    if(Object.keys(R.pi).length){ titulo("Atividades realizadas","nº de vezes registradas", alt(R.pi,14)); hb(R.pi, false, 14); }
+    titulo("Locais atendidos","nº de atendimentos · horas no local", alt(R.pl,15)); hb(R.pl, false, 15);
+  }
+
+  /* ---- dia a dia ---- */
+  nova(); titulo("Registro dia a dia");
+  const cols=[["Data",62],["Início",34],["Fim",34],["Jornada",46],["Em locais",46],["Atend.",34],["Locais e atividades",0]];
+  cols[6][1]=CW-cols.slice(0,6).reduce((s,c)=>s+c[1],0);
+  const xs=[]; cols.reduce((x,c)=>{ xs.push(x); return x+c[1]; }, M);
+  const cab=()=>{ P.rect(M,y,CW,16,AZ); cols.forEach(([t],i)=>P.text(xs[i]+4,y+11,t,7.5,{b:true,c:"#ffffff"})); y+=16; };
+  cab(); let zebra=false;
+  R.lin.forEach(x=>{
+    const dt=parseYmd(x.k).toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","");
+    const txt=[...x.rs.map(r=>localNome(r)+((r.feitos&&r.feitos.length)? ": "+r.feitos.join(", ") : " — "+tipoInfo(r.tipo).n)), ...x.di.map(d=>d.texto)].join("; ")||"—";
+    let ls=P.wrap(txt,7.5,cols[6][1]-8); if(ls.length>4){ ls=ls.slice(0,4); ls[3]+=" …"; }
+    const h=Math.max(16, ls.length*9.5+6);
+    if(y+h>800){ nova(); cab(); }
+    if(zebra) P.rect(M,y,CW,h,"#f5f7fb"); zebra=!zebra;
+    const v=[fDM(x.k)+" "+dt, x.j? x.j.inicio : "—", x.j? (x.j.fim||"—") : "—", x.j? (x.aberta? "s/ término" : fmtH(x.jm)) : "não reg.", fmtH(x.loc), String(x.rs.length)];
+    v.forEach((t,i)=>P.text(xs[i]+4,y+11,t,7.5,{c:i===3&&x.jm>RH_REF_DIA? AZ : TX, b:i===3&&x.jm>0, max:cols[i][1]-6}));
+    ls.forEach((l,i)=>P.text(xs[6]+4,y+11+i*9.5,l,7.5,{c:TX2,max:cols[6][1]-6}));
+    y+=h; P.line(M,y,W-M,y,LN,.4);
+  });
+  cabe(26); y+=6;
+  P.rect(M,y,CW,18,AZ4); P.text(xs[0]+4,y+12,"TOTAL",8,{b:true,c:AZ});
+  P.text(xs[3]+4,y+12,fmtH(R.jTot),8,{b:true,c:AZ}); P.text(xs[4]+4,y+12,fmtH(R.locTot),8,{b:true,c:AZ}); P.text(xs[5]+4,y+12,String(R.regs.length),8,{b:true,c:AZ}); y+=34;
+
+  /* ---- observações, notas e assinatura ---- */
+  if(obs && obs.trim()){ const ls=P.wrap(obs.trim(),9.5,CW-8); titulo("Observações","",Math.min(ls.length*13+40,200));
+    ls.forEach(l=>{ cabe(14); P.text(M+4,y+8,l,9.5,{c:TX}); y+=13; }); y+=14; }
+  const notas=["Jornada: do início ao fim do dia de trabalho, registrados no aplicativo Diário de Campo; inclui os deslocamentos entre a cidade e as fazendas, que também são tempo de trabalho.",
+    "Em locais: soma do tempo entre a chegada e a saída de cada atendimento. A diferença para a jornada corresponde a deslocamentos, escritório, coordenação da equipe e demais tarefas.",
+    "Referência: 44 horas semanais (Constituição Federal, art. 7º, XIII), distribuídas de segunda a sexta = 8h48 por dia."];
+  if(R.abertas) notas.push(R.abertas+" dia(s) ficaram sem o horário de término anotado e não entram no total da jornada.");
+  if(R.lin.length>R.comJ.length+R.abertas) notas.push((R.lin.length-R.comJ.length-R.abertas)+" dia(s) com atividade não tiveram a jornada registrada e não entram no total da jornada.");
+  const nl=notas.flatMap(n=>P.wrap("• "+n,7.5,CW)); cabe(nl.length*10+100);
+  P.text(M,y+6,"Como os dados foram obtidos",8,{b:true,c:MU}); y+=17; nl.forEach(l=>{ P.text(M,y,l,7.5,{c:MU}); y+=10; });
+  y+=48; P.line(M+CW/2-110,y,M+CW/2+110,y,TX,.6);
+  P.text(M+CW/2,y+13,"MARIA CLARA GARCIA",9.5,{b:true,c:TX,al:"c"}); P.text(M+CW/2,y+25,"Médica Veterinária · Coordenadora Técnica — Nutribom",8,{c:TX2,al:"c"});
+  rodape();
+  return {bytes:P.build(), R};
+}
+
+let rhPer="mesant";
+function rhAtualiza(){
+  const ops=[["mes","Este mês"],["mesant","Mês passado"],["3m","Últimos 3 meses"],["tudo","Tudo desde o início"],["livre","Escolher as datas"]];
+  $("rhPer").innerHTML=ops.map(([k,t])=>`<button class="pchip${k===rhPer?" on":""}" data-k="${k}">${t}</button>`).join("");
+  $("rhPer").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{ rhPer=b.dataset.k; rhAtualiza(); });
+  $("rhDatas").classList.toggle("hidden", rhPer!=="livre");
+  const [a,b]=rhPeriodo(rhPer);
+  if(!a||!b||a>b){ $("rhResumo").textContent="Escolha as datas de início e fim."; return; }
+  const R=rhDados(a,b);
+  $("rhResumo").innerHTML = R.lin.length? `<b>${fmtData(a)} a ${fmtData(b)}</b> · ${R.lin.length} dia${R.lin.length>1?"s":""} com atividade · jornada ${fmtH(R.jTot)} · ${R.regs.length} atendimento${R.regs.length!==1?"s":""}` : `<span style="color:var(--warm-ink)">Nada registrado de ${fmtData(a)} a ${fmtData(b)}.</span>`;
+}
+function abrirRH(){
+  if(!$("rhDe").value){ const [a,b]=rhPeriodo("mes"); $("rhDe").value=a; $("rhAte").value=b; }
+  rhAtualiza(); abrir("shRH");
+}
+$("rhDe").onchange=rhAtualiza; $("rhAte").onchange=rhAtualiza;
+$("rhGerar").onclick=async()=>{
+  const [a,b]=rhPeriodo(rhPer); if(!a||!b||a>b){ toast("Escolha o período"); return; }
+  let out; try{ out=gerarPDFRH(a,b,$("rhObs").value); }catch(e){ console.error(e); toast("Não consegui montar o PDF"); return; }
+  if(!out){ toast("Nada registrado nesse período"); return; }
+  const nome="Relatorio RH - Maria Clara - "+a.split("-").reverse().join("-")+" a "+b.split("-").reverse().join("-")+".pdf";
+  const file=new File([out.bytes], nome, {type:"application/pdf"});
+  try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:nome}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
+  const url=URL.createObjectURL(file), l=document.createElement("a"); l.href=url; l.download=nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast("PDF gerado ✓");
+};
+$("btnRH").onclick=abrirRH;
 
 /* ================= render geral ================= */
 function badges(){
