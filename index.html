@@ -231,8 +231,9 @@ html.clipped nav{padding-bottom:max(env(safe-area-inset-bottom),18px)}
     <p class="hello" id="hello">Olá, Maria Clara</p>
     <p class="sub" id="hoje" style="text-transform:none"></p>
     <div class="status" id="status">Conectando…</div>
-    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 01/12 (2) · prospecção na visita</div>
+    <div class="tiny muted" style="text-align:center;margin-top:4px">versão 09/12 · chegada pelo GPS e relatório do RH</div>
     <div id="jorBox"></div>
+    <div id="gpsSug"></div>
     <button class="btn big block" id="btnReg" style="margin-top:12px">🎙️ Registrar</button>
     <div class="tiny muted" style="text-align:center;margin-top:6px">Fale o que fez: “Dinho, levei peça pro Anderson” · “Augusto, 2 galões de Barrier”</div>
     <div id="hero"></div>
@@ -922,6 +923,43 @@ function lembretes(){
   return out;
 }
 
+
+/* ---- GPS ao abrir o app: sugere marcar chegada/saída com um toque ---- */
+let gpsSugG=null, gpsSugT=0;
+const GPS_RAIO=1.2, GPS_SAIU=1.5; /* km */
+const artigo=(n,em)=>{ const f=/^(fazenda|granja|chácara|chacara|estância|estancia|empresa|loja|casa|revenda)\b/i.test(n), m=/^(sítio|sitio|escritório|escritorio|rancho|haras|laticínio|laticinio|depósito|deposito)\b/i.test(n); return (em? (f?"na ":m?"no ":"em ") : (f?"da ":m?"do ":"de "))+n; };
+function gpsNao(){ const hj=ymd(new Date()), o=lsGet("dc_gpsnao",null); return o&&o.dia===hj? o : {dia:hj,k:{}}; }
+function gpsNaoAdd(k){ const o=gpsNao(); o.k[k]=1; lsSet("dc_gpsnao",o); }
+function checaGPS(){
+  if(document.hidden || Date.now()-gpsSugT<60000) return; gpsSugT=Date.now();
+  pegaGPS(0).then(g=>{ if(g && g.acc<=1500){ gpsSugG=g; if(view==="inicio") renderGpsSug(); } });
+}
+function renderGpsSug(){
+  const B=$("gpsSug"); if(!B) return; B.innerHTML=""; const g=gpsSugG; if(!g) return;
+  const hj=ymd(new Date()), nao=gpsNao().k, hm=nowHM();
+  const coord=l=>l&&Number(l.lat)&&Number(l.lng)? {lat:+l.lat,lng:+l.lng} : null;
+  const abertos=D.registros.filter(r=>r.data===hj && r.inicio && !r.fim);
+  /* saiu de onde estava? */
+  for(const r of abertos){ const l=locById(r.localId), c=coord(l); if(!c || nao["s_"+r.id]) continue;
+    const d=distKm(g,c); if(d<=GPS_SAIU) continue;
+    B.innerHTML=`<div class="jor on" style="margin-top:12px"><div class="k">🚗 Parece que você saiu ${esc(artigo(l.nome))}</div>
+      <div class="small muted" style="margin-top:2px">Chegou às ${esc(r.inicio)} · agora está a ${fmtNum(d)} km de lá</div>
+      <button class="btn block" id="gsSim" style="margin-top:10px">Marcar saída às ${hm}</button>
+      <button class="link small" id="gsNao" style="width:100%;text-align:center;margin-top:4px">Ainda estou lá</button></div>`;
+    $("gsSim").onclick=()=>{ B.innerHTML=""; sair(r); };
+    $("gsNao").onclick=()=>{ gpsNaoAdd("s_"+r.id); renderGpsSug(); };
+    return; }
+  /* chegou num local cadastrado? */
+  let l=null, bd=1e9; D.locais.forEach(x=>{ const c=coord(x); if(!c) return; const d=distKm(g,c); if(d<bd){ bd=d; l=x; } });
+  if(!l || bd>GPS_RAIO || nao["c_"+l.id] || abertos.some(r=>r.localId===l.id)) return;
+  const ult=D.registros.filter(r=>r.localId===l.id && r.data===hj && r.fim).map(r=>r.fim).sort().pop();
+  if(ult && minutos(ult,hm)<30) return; /* acabou de sair daqui */
+  B.innerHTML=`<div class="jor" style="margin-top:12px"><div class="k">📍 Você está ${esc(artigo(l.nome,true))}?</div>
+    <button class="btn block" id="gsSim" style="margin-top:10px">Marcar chegada às ${hm}</button>
+    <button class="link small" id="gsNao" style="width:100%;text-align:center;margin-top:4px">Agora não</button></div>`;
+  $("gsSim").onclick=()=>{ B.innerHTML=""; chegar(l.id); };
+  $("gsNao").onclick=()=>{ gpsNaoAdd("c_"+l.id); renderGpsSug(); };
+}
 /* ================= INÍCIO ================= */
 let showAllAlerts=false;
 function renderInicio(){
@@ -990,6 +1028,7 @@ function renderInicio(){
   el.innerHTML = lst.length? lst.map(r=>entryHTML(r,true)).join("") : `<div class="empty">Nada registrado hoje ainda.<br>Toque na fazenda onde você está 👆</div>`;
   bindEntries(el);
   renderPendIni();
+  renderGpsSug(); checaGPS();
 }
 function renderPendIni(){
   const ns=D.notas.filter(n=>!n.feito).map(n=>({c:"notas", o:n, txt:n.texto, sub:quando(n.criadoEm)}));
@@ -1099,11 +1138,11 @@ function achaPend(t){
   return out.slice(0,5);
 }
 let gpsP=null, gpsUlt=null;
-function pegaGPS(){
+function pegaGPS(maxAge){
   return new Promise(res=>{
     if(!navigator.geolocation) return res(null);
     let feito=false; const fim=v=>{ if(!feito){ feito=true; if(v) gpsUlt=v; res(v); } };
-    try{ navigator.geolocation.getCurrentPosition(p=>fim({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}), ()=>fim(null), {timeout:8000,maximumAge:180000,enableHighAccuracy:true}); }catch(e){ fim(null); }
+    try{ navigator.geolocation.getCurrentPosition(p=>fim({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}), ()=>fim(null), {timeout:8000,maximumAge:maxAge??180000,enableHighAccuracy:true}); }catch(e){ fim(null); }
     setTimeout(()=>fim(null),9000);
   });
 }
