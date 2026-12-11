@@ -843,7 +843,11 @@ function jorDe(x){ let i=x.inicio||"", f=x.fim||""; if(!i){ const m=String(x.tex
 const jornadas = () => D.diario.filter(ehJor).map(jorDe).filter(j=>j.data&&j.inicio);
 const jorDia = d => jornadas().find(j=>j.data===d);
 const diarioTxt = () => D.diario.filter(x=>!ehJor(x));
-const jorMin = j => !j? 0 : j.fim? minutos(j.inicio,j.fim) : (j.data===ymd(new Date())? minutos(j.inicio,nowHM()) : 0);
+// jornada pode passar da meia-noite (ex.: 07:46 às 00:33 do dia seguinte)
+const minJ = (a,b) => { if(!a||!b) return 0; const [h1,m1]=a.split(":").map(Number),[h2,m2]=b.split(":").map(Number); let x=(h2*60+m2)-(h1*60+m1); if(x<=0) x+=1440; return x; };
+const ontemK = () => { const d=new Date(); d.setDate(d.getDate()-1); return ymd(d); };
+const madrugada = () => new Date().getHours()<6;
+const jorMin = j => !j? 0 : j.fim? minJ(j.inicio,j.fim) : (j.data===ymd(new Date()) || (j.data===ontemK() && madrugada()))? minJ(j.inicio,nowHM()) : 0;
 const emLocais = d => D.registros.filter(r=>r.data===d).reduce((s,r)=>s+minutos(r.inicio,r.fim),0);
 async function salvarJor(data, inicio, fim, msg){
   return salvar("diario", JOR_ID(data), {data, jornada:true, inicio, fim:fim||"", texto:"⏱ Jornada "+inicio+"–"+(fim||""), atualizadoEm:nowISO()}, msg);
@@ -858,9 +862,9 @@ let jDelArm=false, jOcup=false;
 $("jSalvar").onclick=async()=>{
   const d=$("jData").value, i=$("jIni").value, f=$("jFim").value;
   if(!d){ toast("Escolha o dia"); return; } if(!i){ toast("Informe a hora em que começou"); return; }
-  if(f && minutos(i,f)<=0){ toast("O término precisa ser depois do início"); return; }
+  if(f && f===i){ toast("O término precisa ser diferente do início"); return; }
   $("jSalvar").disabled=true;
-  if(await salvarJor(d, i, f, "⏱ Jornada salva"+(f? " · "+fmtH(minutos(i,f)) : ""))) fechar("shJor");
+  if(await salvarJor(d, i, f, "⏱ Jornada salva"+(f? " · "+fmtH(minJ(i,f))+(f<i? " (terminou depois da meia-noite)":"") : ""))) fechar("shJor");
   $("jSalvar").disabled=false;
 };
 $("jDel").onclick=async()=>{
@@ -868,7 +872,9 @@ $("jDel").onclick=async()=>{
   if(await apagar("diario", JOR_ID($("jData").value), "Jornada apagada")) fechar("shJor");
 };
 function renderJornada(){
-  const hj=ymd(new Date()), j=jorDia(hj), B=$("jorBox");
+  let hj=ymd(new Date()), j=jorDia(hj); const B=$("jorBox");
+  // passou da meia-noite ainda trabalhando: continua a jornada de ontem
+  if(!j && madrugada()){ const jo=jorDia(ontemK()); if(jo && !jo.fim){ hj=ontemK(); j=jo; } }
   if(!j){
     B.innerHTML=`<div class="jor"><div class="k">⏱ Jornada de hoje</div>
       <button class="btn big block" id="jorIni" style="margin-top:10px">▶️ Comecei o dia</button>
@@ -876,11 +882,11 @@ function renderJornada(){
     $("jorIni").onclick=async()=>{ if(jOcup) return; jOcup=true; await salvarJor(hj, nowHM(), "", "▶️ Jornada iniciada às "+nowHM()); jOcup=false; };
     $("jorIniH").onclick=()=>abrirJor(hj);
   } else if(!j.fim){
-    B.innerHTML=`<div class="jor on"><div class="k">⏱ Trabalhando desde ${esc(j.inicio)}</div>
+    B.innerHTML=`<div class="jor on"><div class="k">⏱ Trabalhando desde ${esc(j.inicio)}${j.data!==ymd(new Date())? " de ontem" : ""}</div>
       <div class="big1">${fmtH(jorMin(j))}</div><div class="ti2 muted small">até agora</div>
       <button class="btn big block" id="jorFim" style="margin-top:12px;background:var(--warm);color:var(--warm-ink)">⏹️ Terminei o dia</button>
       <button class="link small" id="jorEd" style="width:100%;text-align:center;margin-top:6px">corrigir horário</button></div>`;
-    $("jorFim").onclick=async()=>{ if(jOcup) return; jOcup=true; const f=nowHM(); await salvarJor(hj, j.inicio, f, "⏹️ Jornada encerrada · "+fmtH(minutos(j.inicio,f))); jOcup=false; };
+    $("jorFim").onclick=async()=>{ if(jOcup) return; jOcup=true; const f=nowHM(); await salvarJor(hj, j.inicio, f, "⏹️ Jornada encerrada · "+fmtH(minJ(j.inicio,f))); jOcup=false; };
     $("jorEd").onclick=()=>abrirJor(hj);
   } else {
     B.innerHTML=`<button class="alert" id="jorEd" style="margin-top:14px;background:var(--soft);color:var(--brand)"><span class="grow">✓ Jornada de hoje<br><span class="small" style="font-weight:400">${esc(j.inicio)} às ${esc(j.fim)} · toque para corrigir</span></span><b style="font-size:20px;white-space:nowrap">${fmtH(jorMin(j))}</b></button>`;
@@ -901,7 +907,7 @@ function lembretes(){
     if(!jh && D.registros.some(r=>r.data===hj)) out.push({ico:"⏱", txt:"Esqueceu de iniciar a jornada? Toque e diga a hora que começou", act:()=>abrirJor(hj)});
     if(jh && !jh.fim && h>=19) out.push({ico:"⏹️", txt:`Jornada aberta desde ${jh.inicio}. Já terminou? Toque para encerrar`, act:()=>abrirJor(hj, nowHM())});
     const l7=new Date(); l7.setDate(l7.getDate()-7); const l7k=ymd(l7);
-    jornadas().filter(j=>j.data<hj && j.data>=l7k && !j.fim).forEach(j=>out.push({ico:"⏱", txt:`Jornada de ${fmtData(j.data)} sem hora de término — toque para corrigir`, act:()=>abrirJor(j.data)})); }
+    jornadas().filter(j=>j.data<hj && j.data>=l7k && !j.fim).forEach(j=>out.push({ico:"⏱", txt:`Jornada de ${fmtData(j.data)} sem hora de término — toque para corrigir`, act:()=>abrirJor(j.data, j.data===ontemK()&&madrugada()? nowHM() : "")})); }
   // 1) atendimentos de hoje sem saída ou sem descrição
   D.registros.filter(r=>r.data===hj && r.inicio && r.tipo!=="entrega").forEach(r=>{
     if(!r.fim) out.push({ico:"🚗", txt:`Saiu de ${localNome(r)}? Toque para registrar a saída`, act:()=>sair(r)});
